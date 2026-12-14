@@ -72,10 +72,10 @@ tfoot td{font-weight:700;background:var(--hi)}
 </section>
 
 <section id="v3" hidden>
- <div class="row"><input type="month" id="gmes"><label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="gpend"> Solo pendientes</label></div>
+ <div class="row"><button class="btn" id="gv1">Por pagar</button><button class="btn o" id="gv2">Ya pagados</button><input type="month" id="gmes" hidden></div>
  <div id="gres" class="card" style="margin:0 0 10px"></div>
  <div id="glista"></div>
- <p class="note">El total de cada proveedor se calcula con lo que pusiste en «Pagado» en el Registro para sus productos. Puedes escribir otro monto si prefieres.</p>
+ <p class="note">Toca «Pagó todo» cuando pagues un pedido completo. Si pagas solo una parte, escribe cuánto en «Pagó» y la app calcula lo que falta. El total de cada pedido sale de lo que pusiste en «Pagado» en el Registro; puedes corregirlo aquí.</p>
 </section>
 
 <section id="v2" hidden>
@@ -258,19 +258,42 @@ function grupos(f){const o=ORD[f]||{},g={};for(const k in o){if(!(num(o[k][0])>0
 function nombreK(f,k){const o=ORD[f][k];if(k[0]==="X")return o[3]||"(sin nombre)";const q=k.split("~"),e=ENTRIES.find(x=>x.k===q[0]);return (e?e.n:q[0])+(q[1]?" – "+q[1]:"")}
 function totalAuto(f,keys){const day=DB[f]||{},seen={};let t=0;keys.forEach(k=>{if(k[0]==="X"){const nm=(ORD[f][k][3]||"").trim().toLowerCase();if(!nm)return;for(const x in day)if(x[0]==="X"&&!seen[x]&&(day[x][2]||"").trim().toLowerCase()===nm){seen[x]=1;t+=num(day[x][0])}}else{const b=k.split("~")[0];if(!seen[b]){seen[b]=1;if(day[b])t+=num(day[b][0])}}});return t}
 function setPay(f,p,patch){PAY[f]=PAY[f]||{};PAY[f][p]=Object.assign(PAY[f][p]||{},patch);persistG();syncG(f)}
-function renderPagos(){const m=$("#gmes").value,solo=$("#gpend").checked,L=$("#glista");L.innerHTML="";let T=0,P=0,n=0;
- Object.keys(ORD).filter(d=>d.startsWith(m)).sort().reverse().forEach(f=>{const g=grupos(f);
-  Object.keys(g).sort((a,b)=>(a==="_")-(b==="_")||a.localeCompare(b)).forEach(p=>{
-   const pay=(PAY[f]&&PAY[f][p])||{},auto=totalAuto(f,g[p]),man=pay.total!==undefined&&pay.total!==null&&pay.total!=="",tot=man?num(pay.total):auto;
-   T+=tot;if(pay.paid)P+=tot;if(solo&&pay.paid)return;n++;
-   const c=document.createElement("div");c.className="card";
-   c.innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px"><b>${p==="_"?"Sin proveedor":esc(p)}</b><span style="color:var(--mu);font-size:13px">${dmy(f)}</span></div><div style="font-size:13px;color:var(--mu);margin:4px 0">${g[p].map(k=>esc(nombreK(f,k))+": "+qtxt(ORD[f][k])).join(" · ")}</div><div class="row" style="margin:6px 0 0"><label style="display:flex;gap:6px;align-items:center">Total <input type="text" inputmode="decimal" class="gt" placeholder="${fmt(auto)}" value="${man?pay.total:""}" style="width:96px;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);text-align:right"></label><label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" class="gp"${pay.paid?" checked":""} style="width:20px;height:20px"> Pagado</label></div>`;
-   c.querySelector(".gt").onchange=e=>{const v=e.target.value.trim();setPay(f,p,{total:v===""?null:num(v)});renderPagos()};
-   c.querySelector(".gp").onchange=e=>{setPay(f,p,{paid:e.target.checked});renderPagos()};
-   L.appendChild(c)})});
- if(!n)L.innerHTML='<div class="note" style="text-align:center">No hay pedidos para mostrar en este mes</div>';
- $("#gres").innerHTML=`<div style="display:flex;justify-content:space-between;text-align:center"><div><span style="font-size:11px;color:var(--mu)">Total pedidos</span><b style="display:block">${fmt(T)}</b></div><div><span style="font-size:11px;color:var(--mu)">Pagado</span><b style="display:block" class="g">${fmt(P)}</b></div><div><span style="font-size:11px;color:var(--mu)">Por pagar</span><b style="display:block" class="n">${fmt(T-P)}</b></div></div>`}
-$("#gmes").addEventListener("change",renderPagos);$("#gpend").addEventListener("change",renderPagos);
+let gvista="p";
+const r2=n=>String(Math.round(n*100)/100);
+function pagoInfo(f,p,keys){const pay=(PAY[f]&&PAY[f][p])||{},auto=totalAuto(f,keys),man=pay.total!=null&&pay.total!=="",tot=man?num(pay.total):auto;
+ const ab=pay.abono!=null&&pay.abono!==""?num(pay.abono):(pay.paid?tot:0);return{auto,tot,ab,pend:Math.max(Math.round((tot-ab)*100)/100,0)}}
+function renderPagos(){
+ const L=$("#glista"),P=gvista==="p";L.innerHTML="";
+ $("#gv1").className=P?"btn":"btn o";$("#gv2").className=P?"btn o":"btn";$("#gmes").hidden=P;
+ const t7=new Date();t7.setDate(t7.getDate()-7);const lim=t7.getFullYear()+"-"+String(t7.getMonth()+1).padStart(2,"0")+"-"+String(t7.getDate()).padStart(2,"0");
+ const por={};let deuda=0;
+ Object.keys(ORD).sort().forEach(f=>{const g=grupos(f);Object.keys(g).forEach(p=>{const info=pagoInfo(f,p,g[p]);
+  const ver=P?(info.tot>0?info.pend>0:f>=lim):(info.tot>0&&info.pend===0&&f.startsWith($("#gmes").value));
+  if(!ver)return;(por[p]=por[p]||[]).push({f,keys:g[p],info});if(P)deuda+=info.pend})});
+ const sup=Object.keys(por).sort((a,b)=>(a==="_")-(b==="_")||a.localeCompare(b));
+ const R=$("#gres");R.hidden=!P;
+ R.innerHTML=P?`<div style="text-align:center"><span style="font-size:12px;color:var(--mu)">Total que debes ahora</span><b class="${deuda>0?"n":"g"}" style="display:block;font-size:22px">${deuda>0?fmt(deuda):"Estás al día ✓"}</b></div>`:"";
+ if(!sup.length){L.innerHTML='<div class="note" style="text-align:center">'+(P?"No tienes pagos pendientes ✓":"No hay pedidos pagados en este mes")+'</div>';return}
+ sup.forEach(p=>{const arr=por[p],deb=arr.reduce((a,o)=>a+o.info.pend,0),c=document.createElement("div");c.className="card";
+  let h=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:16px">${p==="_"?"Sin proveedor":esc(p)}</b>${P?(deb>0?`<span class="n" style="font-size:16px">Debes ${fmt(deb)}</span>`:`<span style="color:var(--mu);font-size:13px">sin monto aún</span>`):""}</div>`;
+  arr.forEach((o,ix)=>{const i=o.info,nom=o.keys.map(k=>nombreK(o.f,k)).join(", ");
+   h+=`<div data-i="${ix}" style="padding:8px 0;border-top:1px solid var(--bd);margin-top:8px"><div style="font-size:13px"><b>${dmy(o.f)}</b> · <span style="color:var(--mu)">${esc(nom)}</span></div>`;
+   if(P){h+=`<div class="row" style="margin:6px 0 0"><label style="font-size:13px">Total<br><input class="gt" inputmode="decimal" value="${i.tot?r2(i.tot):""}" placeholder="0" style="width:84px;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);text-align:right"></label><label style="font-size:13px">Pagó<br><input class="ga" inputmode="decimal" value="${i.ab?r2(i.ab):""}" placeholder="0" style="width:84px;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);text-align:right"></label><div style="font-size:13px">Falta<br><b class="${i.tot>0?"n":""}" style="font-size:17px">${i.tot>0?fmt(i.pend):"—"}</b></div>${i.tot>0?'<button class="btn gall">Pagó todo</button>':'<span style="font-size:12px;color:var(--mu)">Escribe el total o llena el Registro</span>'}</div>`}
+   else h+=`<div class="row" style="margin:6px 0 0;justify-content:space-between"><span class="g">Pagado ✓ ${fmt(i.tot)}</span><button class="btn o gund">Deshacer</button></div>`;
+   h+="</div>"});
+  if(P&&arr.filter(o=>o.info.pend>0).length>1)h+=`<button class="btn gsup" style="margin-top:8px;width:100%">Pagó todo a ${p==="_"?"este proveedor":esc(p)}</button>`;
+  c.innerHTML=h;
+  c.querySelectorAll("[data-i]").forEach(el=>{const o=arr[+el.dataset.i],f=o.f;
+   const on=(s,fn)=>{const e=el.querySelector(s);if(e)e.onchange=e.onclick=fn};
+   const gt=el.querySelector(".gt"),ga=el.querySelector(".ga");
+   if(gt)gt.onchange=()=>{const v=gt.value.trim();setPay(f,p,{total:v===""?null:num(v)});renderPagos()};
+   if(ga)ga.onchange=()=>{const v=ga.value.trim();setPay(f,p,{abono:v===""?null:num(v),paid:false});renderPagos()};
+   const b=el.querySelector(".gall");if(b)b.onclick=()=>{setPay(f,p,{abono:o.info.tot,paid:true});renderPagos()};
+   const u=el.querySelector(".gund");if(u)u.onclick=()=>{setPay(f,p,{abono:0,paid:false});renderPagos()}});
+  const bs=c.querySelector(".gsup");if(bs)bs.onclick=()=>{arr.forEach(o=>{if(o.info.tot>0&&o.info.pend>0)setPay(o.f,p,{abono:o.info.tot,paid:true})});renderPagos()};
+  L.appendChild(c)})}
+$("#gv1").onclick=()=>{gvista="p";renderPagos()};$("#gv2").onclick=()=>{gvista="v";renderPagos()};
+$("#gmes").addEventListener("change",renderPagos);
 const FRV={"½":.5,"¼":.25,"¾":.75};
 let hmode="v",hpick=null;
 function recs(){const out=[];
