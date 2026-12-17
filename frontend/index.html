@@ -75,7 +75,7 @@ tfoot td{font-weight:700;background:var(--hi)}
  <div class="row"><button class="btn" id="gv1">Por pagar</button><button class="btn o" id="gv2">Ya pagados</button><input type="month" id="gmes" hidden></div>
  <div id="gres" class="card" style="margin:0 0 10px"></div>
  <div id="glista"></div>
- <p class="note">Toca «Pagó todo» cuando pagues un pedido completo. Si pagas solo una parte, escribe cuánto en «Pagó» y la app calcula lo que falta. El total de cada pedido sale de lo que pusiste en «Pagado» en el Registro; puedes corregirlo aquí.</p>
+ <p class="note">Toca «Pagó todo» cuando pagues un pedido completo. Si pagas solo una parte, escribe cuánto en «Pagó» y la app calcula lo que falta. Aquí aparece solo lo que compraste (lo que tiene «Pagado» en el Registro), agrupado por proveedor. Lo que pediste y no compraste no aparece. Lo comprado en «Mercado» se toma como pagado en efectivo.</p>
 </section>
 
 <section id="v2" hidden>
@@ -90,6 +90,7 @@ tfoot td{font-weight:700;background:var(--hi)}
 <script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
+const MERC="Mercado";
 const ROWS=[["4", "ACELGA CAMBA", "1", "TOMATE MANZANA"], ["6", "ACHOJCHA", "2", "TOMATE PERA"], ["42", "AJI AMARILLO VAINA", "29", "VAINITA"], ["91", "AJI ROJO VAINA", "11", "YUCA"], ["37", "AJI CAMBA", "17", "ZANAHORIA"], ["33", "APIO", "32", "ZAPALLITO VERDE"], ["28", "ARVEJAS", "19", "ZAPALLO ESPECIAL"], ["9", "BERENJENA", "89", "CEBOLLA HOJA GRANDE"], ["24", "BROCOLI", "90", "VERDOLAGA"], ["20", "CALABAZA", "92", "CHOCLO COLLA X KG"], ["38", "CAMOTE", "34", "JENGIBRE"], ["30", "CAROTE", "157", "TOMATE CHERRY"], ["16", "CEBOLLA BLANCA", "", ""], ["12", "CEBOLLA ROJA", "", ""], ["31", "CEBOLLA VERDE", "", ""], ["88", "CEBOLLITA ESCABECHE", "176", "CARAMBOLA"], ["112", "CHOCLO", "161", "CEREZA"], ["53", "COL", "174", "COCO"], ["25", "COLIFLOR", "160", "DURAZNO BLANCO"], ["54", "CULANTRO", "172", "DURAZNO TARIJEÑO"], ["7", "ESPINACAS", "109", "GUINEO AMARILLO"], ["8", "HABAS", "167", "GUALELE"], ["58", "HIERBA BUENA", "166", "GREY"], ["40", "JOCO", "146", "LIMA"], ["62", "LACAYOTE", "42", "LIMON CAMBA"], ["22", "LECHUGA CHERA", "41", "LIMON SIN PEPA"], ["23", "LECHUGA ESCAROLA", "170", "LIMON MANDARINA"], ["26", "LOCOTO", "162", "MANDARINA JAPONESA"], ["69", "PALMITO", "168", "MANDARINA"], ["14", "PAPA HARINOSA", "100", "MANZANA ROJA"], ["70", "PAPA HOLANDESA BLANCA", "101", "MANZANA VERDE"], ["13", "PAPA HOLANDESA ROSADA", "163", "MANGA MANZANA"], ["15", "PAPA IMILLA", "169", "MARACUYA"], ["111", "PAPALISA ROSADA", "155", "MELON"], ["71", "PEPINILLO", "106", "NARANJA"], ["72", "PEPINO", "110", "PAPAYA CAMBA"], ["3", "PEREJIL", "115", "PALTA COMUN"], ["36", "PIMENTON ROJO", "10", "PIÑA"], ["21", "PIMENTON VERDE MADURO", "159", "UVA MORADO"], ["74", "PIMIENTO MORRON", "173", "UVA VERDE TARIJEÑA"], ["75", "PLATANO DE FREIR", "107", "SANDIA"], ["27", "RABANO", "14470", "FRUTILLA"], ["35", "REMOLACHA", "14531", "KIWI"], ["39", "REPOLLO MORADO", "", ""], ["5", "REPOLLO VERDE", "", ""]];
 const $=s=>document.querySelector(s);
 const ENTRIES=[];
@@ -103,7 +104,7 @@ const fmt=x=>(Math.round(x*100)/100).toLocaleString("es-BO",{maximumFractionDigi
 function persist(){try{localStorage.setItem("vm1",JSON.stringify(DB))}catch(e){}}
 let col=null;
 const est=t=>{$("#est").textContent=t};
-function toCloud(o){const r={};for(const k in o)r[k]={p:o[k][0],s:o[k][1],n:o[k][2]||""};return r}
+function toCloud(o){const r={};for(const k in o)r[k]={p:o[k][0],s:o[k][1],n:o[k][2]||"",v:o[k][3]||""};return r}
 function sync(d){if(!col)return;const p=DB[d]?col.doc(d).set({items:toCloud(DB[d])}):col.doc(d).delete();p.then(()=>est("☁ Sincronizado"),()=>est("⚠ Sin conexión a la nube"))}
 let ORD={};try{ORD=JSON.parse(localStorage.getItem("vo1")||"{}")}catch(e){}
 let pcur={};
@@ -155,6 +156,8 @@ function listaProv(){const L=$("#provl");L.innerHTML="";CFG.names.forEach(n=>{co
 function renombrar(a,b){CFG.names=CFG.names.map(x=>x===a?b:x);for(const k in CFG.map)if(CFG.map[k]===a)CFG.map[k]=b;
  for(const k in pcur)if(pcur[k][2]===a)pcur[k][2]=b;
  for(const d in ORD){let ch=0;for(const k in ORD[d])if(ORD[d][k][2]===a){ORD[d][k][2]=b;ch=1}if(ch)syncP(d)}
+ for(const k in cur)if(cur[k][3]===a)cur[k][3]=b;
+ for(const d in DB){let ch=0;for(const k in DB[d])if(DB[d][k][3]===a){DB[d][k][3]=b;ch=1}if(ch){persist();sync(d)}}
  for(const d in PAY)if(PAY[d][a]!==undefined){PAY[d][b]=PAY[d][a];delete PAY[d][a];persistG();syncG(d)}persistP();saveCfg();renderP();listaProv();msg("Nombre cambiado ✓")}
 function quitar(n){CFG.names=CFG.names.filter(x=>x!==n);for(const k in CFG.map)if(CFG.map[k]===n)delete CFG.map[k];
  for(const k in pcur)if(pcur[k][2]===n)pcur[k][2]="";saveCfg();renderP();listaProv()}
@@ -254,21 +257,26 @@ $("#leye").onclick=()=>{const i=$("#lpw");i.type=i.type==="password"?"text":"pas
 let PAY={};try{PAY=JSON.parse(localStorage.getItem("vg1")||"{}")}catch(e){}
 function persistG(){try{localStorage.setItem("vg1",JSON.stringify(PAY))}catch(e){}}
 function syncG(d){if(!col)return;const p=PAY[d]&&Object.keys(PAY[d]).length?col.doc("G"+d).set({items:PAY[d]}):col.doc("G"+d).delete();p.then(()=>est("☁ Sincronizado"),()=>est("⚠ Sin conexión a la nube"))}
-function grupos(f){const o=ORD[f]||{},g={};for(const k in o){if(!(num(o[k][0])>0||o[k][4]))continue;const p=o[k][2]||"_";(g[p]=g[p]||[]).push(k)}return g}
-function nombreK(f,k){const o=ORD[f][k];if(k[0]==="X")return o[3]||"(sin nombre)";const q=k.split("~"),e=ENTRIES.find(x=>x.k===q[0]);return (e?e.n:q[0])+(q[1]?" – "+q[1]:"")}
-function totalAuto(f,keys){const day=DB[f]||{},seen={};let t=0;keys.forEach(k=>{if(k[0]==="X"){const nm=(ORD[f][k][3]||"").trim().toLowerCase();if(!nm)return;for(const x in day)if(x[0]==="X"&&!seen[x]&&(day[x][2]||"").trim().toLowerCase()===nm){seen[x]=1;t+=num(day[x][0])}}else{const b=k.split("~")[0];if(!seen[b]){seen[b]=1;if(day[b])t+=num(day[b][0])}}});return t}
+function provDe(f,k,cv){const day=DB[f]||{},rec=cv||day[k];if(rec&&rec[3])return rec[3];const ord=ORD[f]||{};
+ if(k[0]==="X"){const nm=((rec&&rec[2])||"").trim().toLowerCase();if(nm)for(const q in ord)if(q[0]==="X"&&(ord[q][3]||"").trim().toLowerCase()===nm&&ord[q][2])return ord[q][2];return "_"}
+ for(const q in ord)if(q.split("~")[0]===k&&ord[q][2]&&(num(ord[q][0])>0||ord[q][4]))return ord[q][2];return "_"}
+function regSel(v,ped){const nm=[...new Set(CFG.names.concat(MERC))];if(v&&!nm.includes(v))nm.push(v);
+ return `<select class="rp" data-j="p" style="margin-top:3px;font-size:12px;max-width:100%"><option value="">${ped&&ped!=="_"?"Según pedido ("+esc(ped)+")":"Proveedor…"}</option>${nm.map(n=>`<option value="${esc(n)}"${n===v?" selected":""}>${esc(n)}${n===MERC?" (efectivo)":""}</option>`).join("")}</select>`}
+function grupos(f){const day=DB[f]||{},g={};for(const k in day){if(k==="V"||k==="A"||!(num(day[k][0])>0))continue;const p=provDe(f,k);(g[p]=g[p]||[]).push(k)}return g}
+function nombreK(f,k){if(k[0]==="X")return ((DB[f]||{})[k]||[])[2]||"(sin nombre)";const e=ENTRIES.find(x=>x.k===k);return e?e.n:k}
+function totalAuto(f,keys){const day=DB[f]||{};return keys.reduce((t,k)=>t+(day[k]?num(day[k][0]):0),0)}
 function setPay(f,p,patch){PAY[f]=PAY[f]||{};PAY[f][p]=Object.assign(PAY[f][p]||{},patch);persistG();syncG(f)}
 let gvista="p";
 const r2=n=>String(Math.round(n*100)/100);
 function pagoInfo(f,p,keys){const pay=(PAY[f]&&PAY[f][p])||{},auto=totalAuto(f,keys),man=pay.total!=null&&pay.total!=="",tot=man?num(pay.total):auto;
- const ab=pay.abono!=null&&pay.abono!==""?num(pay.abono):(pay.paid?tot:0);return{auto,tot,ab,pend:Math.max(Math.round((tot-ab)*100)/100,0)}}
+ const ab=pay.abono!=null&&pay.abono!==""?num(pay.abono):((pay.paid||p===MERC)?tot:0);return{auto,tot,ab,pend:Math.max(Math.round((tot-ab)*100)/100,0)}}
 function renderPagos(){
  const L=$("#glista"),P=gvista==="p";L.innerHTML="";
  $("#gv1").className=P?"btn":"btn o";$("#gv2").className=P?"btn o":"btn";$("#gmes").hidden=P;
  const t7=new Date();t7.setDate(t7.getDate()-7);const lim=t7.getFullYear()+"-"+String(t7.getMonth()+1).padStart(2,"0")+"-"+String(t7.getDate()).padStart(2,"0");
  const por={};let deuda=0;
- Object.keys(ORD).sort().forEach(f=>{const g=grupos(f);Object.keys(g).forEach(p=>{const info=pagoInfo(f,p,g[p]);
-  const ver=P?(info.tot>0?info.pend>0:f>=lim):(info.tot>0&&info.pend===0&&f.startsWith($("#gmes").value));
+ Object.keys(DB).sort().forEach(f=>{const g=grupos(f);Object.keys(g).forEach(p=>{const info=pagoInfo(f,p,g[p]);
+  const ver=P?info.pend>0:(info.tot>0&&info.pend===0&&f.startsWith($("#gmes").value));
   if(!ver)return;(por[p]=por[p]||[]).push({f,keys:g[p],info});if(P)deuda+=info.pend})});
  const sup=Object.keys(por).sort((a,b)=>(a==="_")-(b==="_")||a.localeCompare(b));
  const R=$("#gres");R.hidden=!P;
@@ -276,7 +284,7 @@ function renderPagos(){
  if(!sup.length){L.innerHTML='<div class="note" style="text-align:center">'+(P?"No tienes pagos pendientes ✓":"No hay pedidos pagados en este mes")+'</div>';return}
  sup.forEach(p=>{const arr=por[p],deb=arr.reduce((a,o)=>a+o.info.pend,0),c=document.createElement("div");c.className="card";
   let h=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:16px">${p==="_"?"Sin proveedor":esc(p)}</b>${P?(deb>0?`<span class="n" style="font-size:16px">Debes ${fmt(deb)}</span>`:`<span style="color:var(--mu);font-size:13px">sin monto aún</span>`):""}</div>`;
-  arr.forEach((o,ix)=>{const i=o.info,nom=o.keys.map(k=>nombreK(o.f,k)).join(", ");
+  arr.forEach((o,ix)=>{const i=o.info,nom=o.keys.map(k=>nombreK(o.f,k)+" "+fmt(num(DB[o.f][k][0]))).join(", ");
    h+=`<div data-i="${ix}" style="padding:8px 0;border-top:1px solid var(--bd);margin-top:8px"><div style="font-size:13px"><b>${dmy(o.f)}</b> · <span style="color:var(--mu)">${esc(nom)}</span></div>`;
    if(P){h+=`<div class="row" style="margin:6px 0 0"><label style="font-size:13px">Total<br><input class="gt" inputmode="decimal" value="${i.tot?r2(i.tot):""}" placeholder="0" style="width:84px;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);text-align:right"></label><label style="font-size:13px">Pagó<br><input class="ga" inputmode="decimal" value="${i.ab?r2(i.ab):""}" placeholder="0" style="width:84px;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);text-align:right"></label><div style="font-size:13px">Falta<br><b class="${i.tot>0?"n":""}" style="font-size:17px">${i.tot>0?fmt(i.pend):"—"}</b></div>${i.tot>0?'<button class="btn gall">Pagó todo</button>':'<span style="font-size:12px;color:var(--mu)">Escribe el total o llena el Registro</span>'}</div>`}
    else h+=`<div class="row" style="margin:6px 0 0;justify-content:space-between"><span class="g">Pagado ✓ ${fmt(i.tot)}</span><button class="btn o gund">Deshacer</button></div>`;
@@ -303,7 +311,7 @@ function recs(){const out=[];
    else{const e=ENTRIES.find(x=>x.k===k);if(!e||e.s===2)continue;name=e.n;for(const q in ord)if(q.split("~")[0]===k&&(num(ord[q][0])>0||ord[q][4]))lines.push(ord[q])}
    const sups=[...new Set(lines.map(l=>l[2]||"Sin proveedor"))],units=[...new Set(lines.map(l=>l[1]))];
    const qty=lines.reduce((a,l)=>a+num(l[0])+(FRV[l[4]]||0),0),unit=units.length===1?units[0]:null;
-   out.push({d,name,p,s:num(day[k][1]),sup:sups.length===1?sups[0]:sups.length?"Varios":"—",unit,qty:unit?qty:0,pu:unit&&qty>0?p/qty:null})}}
+   const ov=day[k][3];out.push({d,name,p,s:num(day[k][1]),sup:ov?ov:sups.length===1?sups[0]:sups.length?"Varios":"—",unit,qty:unit?qty:0,pu:unit&&qty>0?p/qty:null})}}
  return out}
 function desde(){const v=+$("#hper").value;if(!v)return"";const t=new Date();t.setDate(t.getDate()-v);return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0")}
 function stats(a){const v=a.filter(r=>r.pu!=null).sort((x,y)=>x.d<y.d?-1:1);if(!v.length)return null;const u=v.map(r=>r.pu);return{avg:u.reduce((x,y)=>x+y,0)/u.length,min:Math.min(...u),max:Math.max(...u),last:v[v.length-1].pu}}
@@ -339,7 +347,7 @@ async function initCloud(){try{
  if(!tok()){$("#login").hidden=false;est("Sin sesión");return}
  est("Conectando…");col=makeCol();let first=true;
  col.onSnapshot(snap=>{const seen={};
-  snap.docs.forEach(s=>{seen[s.id]=1;const dt=s.data()||{};if(s.id==="CFG"){if(cfgBusy||cfgAgain)return;const c=dt.cfg||{};CFG=JSON.parse(JSON.stringify({names:c.names||[],map:c.map||{}}));try{localStorage.setItem("vp1",JSON.stringify(CFG))}catch(e){}return}if(s.id[0]==="G"){PAY[s.id.slice(1)]=dt.items||{};return}if(s.id[0]==="P"){const q=dt.orden||{},w={};for(const k in q)w[k]=[q[k].q||"",q[k].u||"UNI",q[k].v||"",q[k].n||"",q[k].f||""];ORD[s.id.slice(1)]=w;return}const it=dt.items||{};const o={};for(const k in it)o[k]=[it[k].p||0,it[k].s||0,it[k].n||""];DB[s.id]=o});
+  snap.docs.forEach(s=>{seen[s.id]=1;const dt=s.data()||{};if(s.id==="CFG"){if(cfgBusy||cfgAgain)return;const c=dt.cfg||{};CFG=JSON.parse(JSON.stringify({names:c.names||[],map:c.map||{}}));try{localStorage.setItem("vp1",JSON.stringify(CFG))}catch(e){}return}if(s.id[0]==="G"){PAY[s.id.slice(1)]=dt.items||{};return}if(s.id[0]==="P"){const q=dt.orden||{},w={};for(const k in q)w[k]=[q[k].q||"",q[k].u||"UNI",q[k].v||"",q[k].n||"",q[k].f||""];ORD[s.id.slice(1)]=w;return}const it=dt.items||{};const o={};for(const k in it)o[k]=[it[k].p||0,it[k].s||0,it[k].n||"",it[k].v||""];DB[s.id]=o});
   if(first){first=false;for(const d in DB)if(!seen[d])sync(d);for(const d in ORD)if(!seen["P"+d])syncP(d);for(const d in PAY)if(!seen["G"+d])syncG(d);if(!seen.CFG&&CFG.names.length)saveCfg()}
   else snap.docChanges().forEach(c=>{if(c.type==="removed"){const i=c.doc.id;if(i[0]==="P")delete ORD[i.slice(1)];else delete DB[i]}});
   persist();est("☁ Sincronizado");if(!$("#v2").hidden)reporte();if(!Object.keys(cur).length)cargar();persistP();persistG();if(!$("#v3").hidden)renderPagos();if(!$("#v4").hidden)renderPrecios();if(!Object.keys(pcur).length)cargarP()},()=>est("⚠ Error de nube"))
@@ -357,28 +365,29 @@ function render(){
     if(e.s!==last){last=e.s;const h=document.createElement("div");h.className="sec";h.dataset.s=e.s;h.textContent=secs[e.s];L.appendChild(h)}
     const d=document.createElement("div");d.className="it";d.dataset.k=e.k;d.dataset.t=(e.c+" "+e.n).toLowerCase();
     const v=cur[e.k]||["",""];
-    d.innerHTML=`<div>${e.n}<br><small style="color:var(--ac);font-weight:600;font-size:13px">${pedTxt(e.k)}</small></div><input inputmode="decimal" data-j="0" value="${v[0]}"><input inputmode="decimal" data-j="1" value="${v[1]}">`;
+    d.innerHTML=`<div>${e.n}<br><small style="color:var(--ac);font-weight:600;font-size:13px">${pedTxt(e.k)}</small>${regSel(v[3]||"",provDe($("#fecha").value,e.k,v))}</div><input inputmode="decimal" data-j="0" value="${v[0]}"><input inputmode="decimal" data-j="1" value="${v[1]}">`;
     L.appendChild(d);flag(d);
   });
   const xs=Object.keys(cur).filter(k=>k[0]==="X").sort((a,b)=>a.slice(1)-b.slice(1));
   if(xs.length){const h=document.createElement("div");h.className="sec";h.textContent="OTROS (no están en la lista)";L.appendChild(h)}
   xs.forEach(k=>{const v=cur[k],d=document.createElement("div");d.className="it";d.dataset.k=k;d.dataset.t="otro "+(v[2]||"").toLowerCase();
-    d.innerHTML=`<div><input class="xn" data-j="n" placeholder="Producto nuevo" value="${esc(v[2]||"")}" style="text-align:left"></div><input inputmode="decimal" data-j="0" value="${v[0]}"><input inputmode="decimal" data-j="1" value="${v[1]}">`;L.appendChild(d);flag(d)});
+    d.innerHTML=`<div><input class="xn" data-j="n" placeholder="Producto nuevo" value="${esc(v[2]||"")}" style="text-align:left">${regSel(v[3]||"",provDe($("#fecha").value,k,v))}</div><input inputmode="decimal" data-j="0" value="${v[0]}"><input inputmode="decimal" data-j="1" value="${v[1]}">`;L.appendChild(d);flag(d)});
   rbarUpd();totals();filtrar();
 }
 function flag(d){const v=cur[d.dataset.k];d.classList.toggle("f",!!v&&(num(v[0])||num(v[1])))}
 function totals(){let p=0,s=0;for(const k in cur){p+=num(cur[k][0]);s+=num(cur[k][1])}
   $("#sp").textContent=fmt(p);$("#ss").textContent=fmt(s);const g=s-p;$("#sg").textContent=fmt(g);$("#sg").className=g>=0?"g":"n"}
 $("#lista").addEventListener("input",ev=>{const t=ev.target;if(!t.dataset.j)return;const d=t.closest(".it"),k=d.dataset.k;
-  const a=d.querySelectorAll('input[data-j="0"],input[data-j="1"]'),nm=d.querySelector(".xn");cur[k]=[a[0].value,a[1].value];if(nm)cur[k][2]=nm.value;flag(d);totals()});
+  const a=d.querySelectorAll('input[data-j="0"],input[data-j="1"]'),nm=d.querySelector(".xn");const pv=d.querySelector(".rp");cur[k]=[a[0].value,a[1].value,nm?nm.value:"",pv?pv.value:""];flag(d);totals()});
+$("#lista").addEventListener("change",ev=>{if(ev.target.classList.contains("rp"))ev.target.dispatchEvent(new Event("input",{bubbles:true}))});
 function filtrar(){const q=$("#q").value.trim().toLowerCase();
   document.querySelectorAll("#lista .it").forEach(d=>d.hidden=q&&!d.dataset.t.includes(q));
   document.querySelectorAll("#lista .sec").forEach(h=>h.hidden=!!q)}
 $("#q").addEventListener("input",filtrar);
-function clean(){const o={};for(const k in cur){const p=num(cur[k][0]),s=num(cur[k][1]);if(p||s)o[k]=k[0]==="X"?[p,s,cur[k][2]||""]:[p,s]}return o}
+function clean(){const o={};for(const k in cur){const p=num(cur[k][0]),s=num(cur[k][1]);if(p||s){const nm=cur[k][2]||"",pv=cur[k][3]||"";o[k]=pv?[p,s,nm,pv]:(k[0]==="X"?[p,s,nm]:[p,s])}}return o}
 function guardar(){const f=$("#fecha").value;if(!f){msg("Elige una fecha");return false}
   const o=clean();if(Object.keys(o).length)DB[f]=o;else delete DB[f];persist();sync(f);dirtyR=false;saveDraft();return true}
-function cargar(){const f=$("#fecha").value;const o=DB[f]||{};cur={};for(const k in o)cur[k]=[o[k][0]||"",o[k][1]||"",o[k][2]||""];verTodos=false;dirtyR=false;render()}
+function cargar(){const f=$("#fecha").value;const o=DB[f]||{};cur={};for(const k in o)cur[k]=[o[k][0]||"",o[k][1]||"",o[k][2]||"",o[k][3]||""];verTodos=false;dirtyR=false;render()}
 $("#fecha").addEventListener("change",cargar);
 $("#gd").onclick=()=>{if(guardar())msg("Día guardado ✓")};
 $("#lim").onclick=()=>{if(confirm("¿Borrar los datos de este día?")){cur={};render()}};
